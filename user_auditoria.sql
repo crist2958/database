@@ -150,20 +150,21 @@ JOIN roles r ON r.idRol = u.idRol;
 -- ============================================================================
 DROP PROCEDURE IF EXISTS sp_GestionarPermiso;
 DELIMITER $$
+
 CREATE PROCEDURE sp_GestionarPermiso(
-    IN p_tipoDestino VARCHAR(10),
-    IN p_idDestino   INT,
-    IN p_tabla       VARCHAR(100),
-    IN p_accion      VARCHAR(30),
-    IN p_operacion   VARCHAR(10)
+    IN p_tipoDestino ENUM('usuario','rol'),
+    IN p_idDestino   INT UNSIGNED,
+    IN p_tabla       VARCHAR(100)
+        CHARACTER SET utf8mb4
+        COLLATE utf8mb4_unicode_ci,
+    IN p_accion      VARCHAR(30)
+        CHARACTER SET utf8mb4
+        COLLATE utf8mb4_unicode_ci,
+    IN p_operacion   ENUM('asignar','revocar')
 )
 BEGIN
-    DECLARE v_idPermiso INT;
+    DECLARE v_idPermiso INT UNSIGNED;
     DECLARE v_exists INT DEFAULT 0;
-
-    -- Normalizar a minúsculas
-    SET p_tipoDestino = LOWER(p_tipoDestino);
-    SET p_operacion   = LOWER(p_operacion);
 
     IF p_tipoDestino NOT IN ('usuario','rol') THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'tipoDestino inválido';
@@ -173,14 +174,15 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'operacion inválida';
     END IF;
 
-    -- Resolver/crear permiso si no existe
     SELECT idPermiso INTO v_idPermiso
-      FROM permisos
-     WHERE tabla = p_tabla AND accion = p_accion
-     LIMIT 1;
+    FROM permisos
+    WHERE tabla = p_tabla
+      AND accion = p_accion
+    LIMIT 1;
 
     IF v_idPermiso IS NULL THEN
-        INSERT INTO permisos(tabla, accion) VALUES (p_tabla, p_accion);
+        INSERT INTO permisos(tabla, accion)
+        VALUES(p_tabla, p_accion);
         SET v_idPermiso = LAST_INSERT_ID();
     END IF;
 
@@ -195,7 +197,7 @@ BEGIN
             VALUES (p_idDestino, v_idPermiso);
         ELSE
             DELETE FROM usuario_permisos
-             WHERE idUsuario = p_idDestino AND idPermiso = v_idPermiso;
+            WHERE idUsuario = p_idDestino AND idPermiso = v_idPermiso;
         END IF;
     ELSE
         SELECT COUNT(*) INTO v_exists FROM roles WHERE idRol = p_idDestino;
@@ -208,11 +210,97 @@ BEGIN
             VALUES (p_idDestino, v_idPermiso);
         ELSE
             DELETE FROM rol_permisos
-             WHERE idRol = p_idDestino AND idPermiso = v_idPermiso;
+            WHERE idRol = p_idDestino AND idPermiso = v_idPermiso;
         END IF;
     END IF;
 END$$
 DELIMITER ;
+
+-- DBeaver no permite la sintaxis como delimiter 
+-- version sin delimiter
+
+DROP PROCEDURE IF EXISTS sp_GestionarPermiso;
+
+CREATE PROCEDURE sp_GestionarPermiso(
+    IN p_tipoDestino ENUM('usuario','rol'),
+    IN p_idDestino   INT UNSIGNED,
+    IN p_tabla       VARCHAR(100)
+        CHARACTER SET utf8mb4
+        COLLATE utf8mb4_unicode_ci,
+    IN p_accion      VARCHAR(30)
+        CHARACTER SET utf8mb4
+        COLLATE utf8mb4_unicode_ci,
+    IN p_operacion   ENUM('asignar','revocar')
+)
+BEGIN
+    DECLARE v_idPermiso INT UNSIGNED;
+    DECLARE v_exists INT DEFAULT 0;
+
+    IF p_tipoDestino NOT IN ('usuario','rol') THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'tipoDestino inválido';
+    END IF;
+
+    IF p_operacion NOT IN ('asignar','revocar') THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'operacion inválida';
+    END IF;
+
+    SELECT idPermiso INTO v_idPermiso
+    FROM permisos
+    WHERE tabla = p_tabla
+      AND accion = p_accion
+    LIMIT 1;
+
+    IF v_idPermiso IS NULL THEN
+        INSERT INTO permisos(tabla, accion)
+        VALUES(p_tabla, p_accion);
+        SET v_idPermiso = LAST_INSERT_ID();
+    END IF;
+
+    IF p_tipoDestino = 'usuario' THEN
+
+        SELECT COUNT(*) INTO v_exists
+        FROM usuarios
+        WHERE idUsuario = p_idDestino;
+
+        IF v_exists = 0 THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Usuario no encontrado';
+        END IF;
+
+        IF p_operacion = 'asignar' THEN
+            INSERT IGNORE INTO usuario_permisos(idUsuario, idPermiso)
+            VALUES (p_idDestino, v_idPermiso);
+        ELSE
+            DELETE FROM usuario_permisos
+            WHERE idUsuario = p_idDestino
+              AND idPermiso = v_idPermiso;
+        END IF;
+
+    ELSE
+
+        SELECT COUNT(*) INTO v_exists
+        FROM roles
+        WHERE idRol = p_idDestino;
+
+        IF v_exists = 0 THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Rol no encontrado';
+        END IF;
+
+        IF p_operacion = 'asignar' THEN
+            INSERT IGNORE INTO rol_permisos(idRol, idPermiso)
+            VALUES (p_idDestino, v_idPermiso);
+        ELSE
+            DELETE FROM rol_permisos
+            WHERE idRol = p_idDestino
+              AND idPermiso = v_idPermiso;
+        END IF;
+
+    END IF;
+END;
+
 
 -- ============================================================================
 -- Seeds mínimos
@@ -247,7 +335,7 @@ INSERT INTO usuarios
 (nombreUsuario, nombre, apellidop, apellidom, email, telefono, password_hash, idRol, estatus, is_superadmin)
 VALUES
 ('superadmin', 'Root', 'Sys', 'Master', 'root@example.com', NULL,
- '$2b$12$REEMPLAZA_HASH_SUPERADMIN', 1, 'Activo', 1)
+ '$2b$12$cAkE6DgsMAiFGN4zT63FYec6dw2zDMvmVGr6Oe0G6.c63ykhYoIYy', 1, 'Activo', 1)
 ON DUPLICATE KEY UPDATE
  password_hash = VALUES(password_hash),
  idRol = VALUES(idRol),
