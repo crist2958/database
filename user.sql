@@ -127,18 +127,22 @@ JOIN roles r ON r.idRol = u.idRol;
 -- ============================================================================
 DROP PROCEDURE IF EXISTS sp_GestionarPermiso;
 DELIMITER $$
+
 CREATE PROCEDURE sp_GestionarPermiso(
     IN p_tipoDestino ENUM('usuario','rol'),
     IN p_idDestino   INT UNSIGNED,
-    IN p_tabla       VARCHAR(100),
-    IN p_accion      VARCHAR(30),
+    IN p_tabla       VARCHAR(100)
+        CHARACTER SET utf8mb4
+        COLLATE utf8mb4_unicode_ci,
+    IN p_accion      VARCHAR(30)
+        CHARACTER SET utf8mb4
+        COLLATE utf8mb4_unicode_ci,
     IN p_operacion   ENUM('asignar','revocar')
 )
 BEGIN
     DECLARE v_idPermiso INT UNSIGNED;
     DECLARE v_exists INT DEFAULT 0;
 
-    -- Validaciones básicas
     IF p_tipoDestino NOT IN ('usuario','rol') THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'tipoDestino inválido';
     END IF;
@@ -147,19 +151,19 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'operacion inválida';
     END IF;
 
-    -- Resolver/crear permiso si no existe
     SELECT idPermiso INTO v_idPermiso
     FROM permisos
-    WHERE tabla = p_tabla AND accion = p_accion
+    WHERE tabla = p_tabla
+      AND accion = p_accion
     LIMIT 1;
 
     IF v_idPermiso IS NULL THEN
-        INSERT INTO permisos(tabla, accion) VALUES(p_tabla, p_accion);
+        INSERT INTO permisos(tabla, accion)
+        VALUES(p_tabla, p_accion);
         SET v_idPermiso = LAST_INSERT_ID();
     END IF;
 
     IF p_tipoDestino = 'usuario' THEN
-        -- Verificar usuario
         SELECT COUNT(*) INTO v_exists FROM usuarios WHERE idUsuario = p_idDestino;
         IF v_exists = 0 THEN
             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Usuario no encontrado';
@@ -173,7 +177,6 @@ BEGIN
             WHERE idUsuario = p_idDestino AND idPermiso = v_idPermiso;
         END IF;
     ELSE
-        -- p_tipoDestino = 'rol'
         SELECT COUNT(*) INTO v_exists FROM roles WHERE idRol = p_idDestino;
         IF v_exists = 0 THEN
             SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Rol no encontrado';
@@ -189,6 +192,7 @@ BEGIN
     END IF;
 END$$
 DELIMITER ;
+
 
 -- ============================================================================
 -- Seeds mínimos (opcionales)
